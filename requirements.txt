@@ -1,2 +1,3 @@
 pynfsenacionalgt[danfse]==1.3.2
 pyinstaller
+tzdata
