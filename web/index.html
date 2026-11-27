@@ -86,19 +86,24 @@ function cfg(){const c=S.cfg,ci=c.certInfo,I=(k,l,t='')=>`<div><label>${l}</labe
   <div><label>Regime tributário</label><select id="k_regime">${[[3,'Simples Nacional (ME/EPP)'],[2,'MEI'],[1,'Lucro Presumido / Real']].map(([v,l])=>`<option value="${v}" ${(c.regime||3)==v?'selected':''}>${l}</option>`).join('')}</select></div></div></div>
  <div class="card"><h2>Certificado digital A1</h2><p class="note">${ci?`<b style="color:${ci.vencido?'var(--err)':'var(--ok)'}">${esc(ci.titular)}</b><br>Validade: ${esc(ci.validade)}${ci.vencido?' (VENCIDO)':''}`:'Nenhum certificado enviado.'}</p>
   <div class="f" style="grid-template-columns:1fr"><div><label>Arquivo .pfx</label><input id="k_pfx" type="file" accept=".pfx,.p12"></div><div><label>Senha do certificado</label><input id="k_pw" type="password" autocomplete="off"></div></div>
-  <div class="row"><button class="btn" onclick="sendCert()">Validar e salvar certificado</button></div><p class="note">O arquivo fica só neste computador; a senha, só na memória.</p></div>
+  <p class="note">Escolha o arquivo, digite a senha e clique em <b>Salvar configurações</b> no fim da página. O arquivo fica só neste computador; a senha, só na memória.</p></div>
  <div class="card"><h2>Ambiente</h2><label>Ambiente de emissão</label><select id="k_ambiente"><option value="homologacao">Homologação (testes, sem validade fiscal)</option><option value="producao" ${c.ambiente==='producao'?'selected':''}>Produção (valor fiscal)</option></select></div>
  <div class="card"><details ${c.cTribNac?'':'open'}><summary style="cursor:pointer;font-weight:600">Avançado</summary><div class="f" style="margin-top:12px">${AV.map(([k,l])=>I(k,l)).join('')}
   <div><label>Provedor de emissão</label><select id="k_provedor"><option value="gov">Gratuito – API oficial (Sefin Nacional)</option><option value="focus" ${c.provedor==='focus'?'selected':''}>Focus NFe (pago)</option></select></div>${I('focusToken','Token Focus NFe (se usar)','type="password"')}</div></details></div></div>
  <div class="row"><button class="btn" onclick="saveCfg()">Salvar configurações</button></div>`}
-async function sendCert(){const f=$('#k_pfx').files[0],pw=$('#k_pw').value;if(!f||!pw)return alert('Escolha o arquivo .pfx e digite a senha.');
- const b64=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(f)});
- const r=await fetch('/api/cert',{method:'POST',body:JSON.stringify({b64,senha:pw})}),j=await r.json();
- if(!r.ok)return alert(j.erro);S.cfg.certInfo=j;save();render();alert('Certificado salvo: '+j.titular)}
-function saveCfg(){const a=S.cfg.ambiente;['cnpj','im','ibge','regime','provedor','focusToken',...AV.map(x=>x[0])].forEach(k=>S.cfg[k]=$('#k_'+k).value.trim());S.cfg.ambiente=$('#k_ambiente').value;
- if(S.cfg.ambiente==='producao'&&a!=='producao'&&!confirm('Produção emite notas COM validade fiscal. Confirma?'))S.cfg.ambiente=a;save();render();alert('Configurações salvas.')}
+function coletar(){const a=S.cfg.ambiente;['cnpj','im','ibge','regime','provedor','focusToken',...AV.map(x=>x[0])].forEach(k=>{const e=$('#k_'+k);if(e)S.cfg[k]=e.value.trim()});const m=$('#k_ambiente');if(m)S.cfg.ambiente=m.value;return a}
+function pendentes(){const c=S.cfg,f=[];if(dig(c.cnpj).length!==14)f.push('CNPJ da empresa (14 dígitos)');if(dig(c.ibge).length!==7)f.push('código IBGE do município (7 dígitos)');if(dig(c.cTribNac).length!==6)f.push('código de tributação, em Avançado (6 dígitos)');
+ if(c.provedor==='focus'){if(!c.focusToken)f.push('token da Focus NFe, em Avançado')}else if(!c.certInfo)f.push('certificado A1 (.pfx)');if((+c.regime||3)===3&&c.provedor!=='focus'&&!c.pTotTribSN)f.push('% de tributos do Simples, em Avançado');return f}
+async function sendCert(){const f=$('#k_pfx').files[0],pw=$('#k_pw').value;if(!f||!pw){alert('Escolha o arquivo .pfx e digite a senha do certificado.');return false}
+ const b64=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(f)});let r,j;
+ try{r=await fetch('/api/cert',{method:'POST',body:JSON.stringify({b64,senha:pw})});j=await r.json()}catch(e){alert('Não consegui falar com o programa. A janela preta ainda está aberta?');return false}
+ if(!r.ok){alert('Certificado NÃO salvo: '+j.erro);return false}S.cfg.certInfo=j;return true}
+async function saveCfg(){const a=coletar(),tem=$('#k_pfx').files.length>0;let extra='';
+ if(S.cfg.ambiente==='producao'&&a!=='producao'&&!confirm('Produção emite notas COM validade fiscal. Confirma?'))S.cfg.ambiente=a;
+ if(tem)extra=(await sendCert())?` Certificado: ${S.cfg.certInfo.titular} (válido até ${S.cfg.certInfo.validade}).`:' O certificado NÃO foi salvo (veja o aviso anterior).';
+ await save();render();const f=pendentes();alert('Configurações salvas.'+extra+(f.length?'\n\nAinda falta para emitir:\n- '+f.join('\n- '):'\n\nTudo pronto para emitir.'))}
 function emit(){const c=S.cfg;if(!S.clients.length)return '<div class="card">Cadastre um cliente para emitir.</div>';
- if(!(c.cnpj&&c.ibge&&c.cTribNac)||(c.provedor!=='focus'&&!c.certInfo))return '<div class="card">Antes de emitir, preencha a aba <b>Configuração</b> (empresa, certificado e código de tributação em Avançado).</div>';
+ const pd=pendentes();if(pd.length)return '<div class="card">Antes de emitir, falta preencher na aba <b>Configuração</b>:<ul>'+pd.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul></div>';
  return `<div class="card" style="max-width:640px"><h2>Nova NFS-e</h2><div class="f"><div><label>Cliente (tomador)</label><select id="e_cli">${S.clients.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></div><div><label>Serviço cadastrado</label><select id="e_srv" onchange="pickServ()"><option value="">— digitar manualmente —</option>${S.services.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></div></div>
  <div class="f"><div><label>Valor (R$)</label><input id="e_val" type="number" min="0" step="0.01" value="100"></div></div>
  <label>Descrição do serviço</label><textarea id="e_desc" rows="3">Serviços de contabilidade – competência ${new Date().toLocaleDateString('pt-BR',{month:'2-digit',year:'numeric'})}</textarea>
