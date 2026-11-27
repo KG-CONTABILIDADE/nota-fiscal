@@ -120,7 +120,7 @@ class H(BaseHTTPRequestHandler):
         except PermissionError: return self.send(401, {"erro": "senha"})
         except Exception as x:
             m = str(x) or x.__class__.__name__
-            if self.path == "/api/cert": SENHA.clear(); m = "Senha do certificado incorreta ou arquivo inválido."
+            if self.path == "/api/cert": SENHA.clear(); m = "Senha incorreta ou o arquivo não é um certificado A1 válido (.pfx/.p12). Detalhe técnico: " + m
             return self.send(400, {"erro": m})
         self.send(404, {"erro": "não encontrado"})
 
