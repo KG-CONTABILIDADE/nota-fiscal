@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - run: pyinstaller --onefile --name KG-NFSe --add-data "web;web" --collect-all pynfsenacional --collect-all brazilfiscalreport app.py
+      - run: pyinstaller --onefile --name KG-NFSe --add-data "web;web" --collect-all pynfsenacional --collect-all brazilfiscalreport --collect-all tzdata app.py
       - uses: actions/upload-artifact@v4
         with:
           name: KG-NFSe
